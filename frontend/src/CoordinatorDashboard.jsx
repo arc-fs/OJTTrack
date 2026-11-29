@@ -130,7 +130,10 @@ function CoordinatorDashboard({ active, goTo }) {
                                             <>
                                                 <ProgressCard summary={s.placement.progress} compact />
                                                 {s.placement.status === 'ACTIVE' && (
-                                                    <button type="button" onClick={() => goTo('progress')}>Progress</button>
+                                                    <button type="button"
+                                                            onClick={() => goTo('progress', s.placement.placementId)}>
+                                                        Progress
+                                                    </button>
                                                 )}
                                             </>
                                         ) : '—'}

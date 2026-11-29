@@ -399,6 +399,19 @@ p[role='status']:not(.loading) {
   border-left-color: var(--amber);
 }
 
+/* An action's result (Flash) follows the user down the list until the next action.
+   .reveal-target keeps a little air above a heading that was scrolled to. */
+.flash {
+  position: sticky;
+  top: 8px;
+  z-index: 2;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.16);
+}
+
+.reveal-target {
+  scroll-margin-top: 16px;
+}
+
 /* ---- status badges: small tags with a glyph per tone (not color alone) ---- */
 .badge {
   display: inline-flex;

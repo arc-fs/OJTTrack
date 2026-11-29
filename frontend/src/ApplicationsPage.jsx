@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { apiFetch, apiJson } from './api.js'
+import Flash from './Flash.jsx'
 import { sentenceCase } from './status.js'
 import StudentPlacement from './StudentPlacement.jsx'
 
@@ -20,16 +21,25 @@ function ApplicationsPage() {
     const [followUpDate, setFollowUpDate] = useState('')
     const [formError, setFormError] = useState(null)
     const [notice, setNotice] = useState(null)      // last success, e.g. "Added Acme."
+    const [listMessage, setListMessage] = useState(null)   // result of a change made in the list
 
-    // One message at a time: a success replaces an old error and vice versa.
+    // One message at a time, shown beside what caused it: the add form, or the list.
     function fail(text) {
+        setListMessage(null)
         setNotice(null)
         setFormError(text)
     }
 
     function succeed(text) {
+        setListMessage(null)
         setFormError(null)
         setNotice(text)
+    }
+
+    function reportInList(kind, text, takesFocus = false) {
+        setFormError(null)
+        setNotice(null)
+        setListMessage({ kind, text, takesFocus })
     }
 
     useEffect(() => {
@@ -91,9 +101,9 @@ function ApplicationsPage() {
         apiJson('/api/applications/' + app.id, 'PUT', body)
             .then((updated) => {
                 setApplications((prev) => prev.map((a) => (a.id === updated.id ? updated : a)))
-                succeed(`Updated ${updated.companyName}.`)
+                reportInList('status', `Updated ${updated.companyName}.`)
             })
-            .catch((err) => fail('Could not update: ' + err.message))
+            .catch((err) => reportInList('alert', `Could not update ${app.companyName}: ${err.message}`))
     }
 
     function handleDelete(app) {
@@ -101,9 +111,9 @@ function ApplicationsPage() {
         apiFetch('/api/applications/' + app.id, { method: 'DELETE' })
             .then(() => {
                 setApplications((prev) => prev.filter((a) => a.id !== app.id))
-                succeed(`Deleted ${app.companyName}.`)
+                reportInList('status', `Deleted ${app.companyName}.`, true)
             })
-            .catch((err) => fail('Could not delete: ' + err.message))
+            .catch((err) => reportInList('alert', `Could not delete ${app.companyName}: ${err.message}`))
     }
 
     function handleStatusChange(app, newStatus) {
@@ -159,6 +169,11 @@ function ApplicationsPage() {
 
             <section aria-label="My applications">
             <h2>My applications</h2>
+            {listMessage && (
+                <Flash key={listMessage.text} kind={listMessage.kind} takesFocus={listMessage.takesFocus}>
+                    {listMessage.text}
+                </Flash>
+            )}
             <div className="filters">
                 <div>
                     <label htmlFor="search">Search</label>

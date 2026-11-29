@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { apiFetch, apiJson } from './api.js'
+import Flash from './Flash.jsx'
 import RequirementHistory from './RequirementHistory.jsx'
 import { MAX_NOTE, canSubmit, dueBadge } from './requirements.js'
 import StatusBadge from './StatusBadge.jsx'
@@ -18,6 +19,7 @@ function StudentRequirementsPage({ active }) {
     const [showArchived, setShowArchived] = useState(false)
     const [notes, setNotes] = useState({})          // assignmentId -> note draft
     const [openId, setOpenId] = useState(null)      // whose submit form is open
+    const [cancelledId, setCancelledId] = useState(null)   // gets focus back on its open button
     const [busyId, setBusyId] = useState(null)
     const [message, setMessage] = useState(null)    // { kind: 'status' | 'alert', text }
 
@@ -84,7 +86,11 @@ function StudentRequirementsPage({ active }) {
                 <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
                 {' '}Show archived
             </label>
-            {message && <p role={message.kind}>{message.text}</p>}
+            {message && (
+                <Flash key={message.text} kind={message.kind} takesFocus={message.kind === 'status'}>
+                    {message.text}
+                </Flash>
+            )}
 
             {items.length === 0 ? <p className="empty">No requirements assigned yet.</p> : (
                 // card-list / card-actions only change the phone layout. Order: title, status with
@@ -123,19 +129,25 @@ function StudentRequirementsPage({ active }) {
                                 {canSubmit(item) && (
                                     <div className="card-actions">
                                         {openId !== id ? (
-                                            <button type="button" disabled={busyId !== null} onClick={() => setOpenId(id)}>
+                                            <button type="button" disabled={busyId !== null}
+                                                    autoFocus={cancelledId === id}
+                                                    onClick={() => { setCancelledId(null); setOpenId(id) }}>
                                                 {item.status === 'RETURNED' ? 'Resubmit…' : 'Mark as submitted…'}
                                             </button>
                                         ) : (
                                             <>
                                                 <label htmlFor={`note-${id}`}>Note for your coordinator (optional)</label>
                                                 <textarea id={`note-${id}`} maxLength={MAX_NOTE} value={notes[id] ?? ''}
+                                                          autoFocus
                                                           onChange={(e) => setNote(id, e.target.value)} />
                                                 <button type="button" data-variant="primary" disabled={busyId !== null}
                                                         onClick={() => submit(item)}>
                                                     Submit
                                                 </button>{' '}
-                                                <button type="button" data-variant="quiet" onClick={() => setOpenId(null)}>Cancel</button>
+                                                <button type="button" data-variant="quiet"
+                                                        onClick={() => { setCancelledId(id); setOpenId(null) }}>
+                                                    Cancel
+                                                </button>
                                                 <span> (your note is kept)</span>
                                             </>
                                         )}
