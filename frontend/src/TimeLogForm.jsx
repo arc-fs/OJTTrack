@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { apiJson } from './api.js'
+import { statusInfo } from './status.js'
 import {
     canLogYet, changedFields, dateProblem, formatMinutes, isEditable, shiftMinutes, shiftProblem, toHHmm,
 } from './format.js'
+import { reveal } from './reveal.js'
 
 const MAX_ACCOMPLISHMENTS = 2000   // time_logs.accomplishments VARCHAR(2000)
 
@@ -39,6 +41,7 @@ function TimeLogForm({ editLog, placementId, placements, logs, dataVersion, toda
     const [serverError, setServerError] = useState(null)
     const [conflictAt, setConflictAt] = useState(null)                  // dataVersion when a 409 happened
     const [submitting, setSubmitting] = useState(false)
+    const [attempted, setAttempted] = useState(false)                   // Save pressed with a problem
 
     const placement = placements.find((p) => p.id === (isEdit ? editLog.placementId : targetId))
     const activePlacement = placements.find((p) => p.status === 'ACTIVE')
@@ -58,7 +61,12 @@ function TimeLogForm({ editLog, placementId, placements, logs, dataVersion, toda
     // An edit conflict always needs an explicit choice; a create conflict only blocks while
     // the target placement is not ACTIVE (e.g. after a transfer, until the student switches).
     const blockedByConflict = isEdit ? inConflict : inConflict && (!refreshed || !editable)
-    const canSave = !problem && !submitting && !blockedByConflict && editable
+    // Save stays clickable while the draft has a problem: clicking it is how the student asks what's wrong.
+    const saveDisabled = submitting || blockedByConflict || !editable
+    // Don't scold an unfinished form: before a Save attempt, show only mistakes in what's already filled in.
+    const shiftEntered = Boolean(draft.timeIn && draft.timeOut)
+    const visibleProblem = attempted ? problem : (shiftEntered ? shiftError : null) ?? dateError
+    const current = saved ?? editLog   // edit: the newest copy of the log we have
 
     function update(field, value) {
         setDraft((prev) => ({ ...prev, [field]: value }))
@@ -66,7 +74,11 @@ function TimeLogForm({ editLog, placementId, placements, logs, dataVersion, toda
 
     async function handleSubmit(event) {
         event.preventDefault()
-        if (!canSave) return
+        if (saveDisabled) return
+        if (problem) {
+            setAttempted(true)
+            return
+        }
         setSubmitting(true)
         setServerError(null)
         const fields = {
@@ -114,10 +126,16 @@ function TimeLogForm({ editLog, placementId, placements, logs, dataVersion, toda
     const differing = isEdit && saved ? changedFields(draft, saved) : []
 
     return (
-        <form onSubmit={handleSubmit}>
-            <h3>
+        // noValidate: our own messages explain problems, not the browser's pop-up bubbles.
+        <form onSubmit={handleSubmit} noValidate>
+            <h3 ref={reveal} tabIndex={-1} className="reveal-target">
                 {isEdit ? `Editing your log for ${editLog.logDate}` : `Logging for: ${placement?.companyName ?? '—'}`}
             </h3>
+
+            {/* What to correct stays beside the fields. A conflict shows its own, newer copy below. */}
+            {isEdit && !refreshed && current.status === 'RETURNED' && current.feedback && (
+                <p role="note"><strong>Coordinator feedback:</strong> {current.feedback}</p>
+            )}
 
             <label htmlFor="log-date">Date</label>
             <input id="log-date" type="date" value={draft.logDate} readOnly={locked}
@@ -152,7 +170,7 @@ function TimeLogForm({ editLog, placementId, placements, logs, dataVersion, toda
             {shift !== null && !locked && (
                 <p>Shift {formatMinutes(shift)} · Worked {formatMinutes(shift - Number(draft.breakMinutes))}</p>
             )}
-            {!locked && problem && <p role="alert">{problem}</p>}
+            {!locked && visibleProblem && <p role="alert">{visibleProblem}</p>}
             {serverError && <p role="alert"><strong>{serverError}</strong></p>}
 
             {inConflict && !refreshed && <p>Checking the latest saved data...</p>}
@@ -163,7 +181,7 @@ function TimeLogForm({ editLog, placementId, placements, logs, dataVersion, toda
             )}
             {isEdit && refreshed && saved && (
                 <div role="group" aria-label="Saved version">
-                    <h4>Saved version ({saved.status})</h4>
+                    <h4>Saved version ({statusInfo('log', saved.status).text})</h4>
                     {saved.status === 'RETURNED' && saved.feedback && (
                         <p><strong>Coordinator feedback:</strong> {saved.feedback}</p>
                     )}
@@ -217,10 +235,10 @@ function TimeLogForm({ editLog, placementId, placements, logs, dataVersion, toda
             )}
 
             {!locked && (
-                <button type="submit" data-variant="primary" disabled={!canSave}>
+                <button type="submit" data-variant="primary" disabled={saveDisabled}>
                     {submitting ? 'Saving...'
                         : !isEdit ? 'Save log'
-                            : (saved ?? editLog).status === 'RETURNED' ? 'Save and resubmit' : 'Save changes'}
+                            : current.status === 'RETURNED' ? 'Save and resubmit' : 'Save changes'}
                 </button>
             )}{' '}
             <button type="button" onClick={onCancel} disabled={submitting}>{locked ? 'Close' : 'Cancel'}</button>

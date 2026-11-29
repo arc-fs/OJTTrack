@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { apiFetch, apiJson } from './api.js'
+import Flash from './Flash.jsx'
 import { formatMinutes, roleText } from './format.js'
 import ProgressCard from './ProgressCard.jsx'
 import { progressText, statusLabel } from './requirements.js'
+import { reveal } from './reveal.js'
 import TimeLogTable from './TimeLogTable.jsx'
 
 const MAX_REASON = 500   // stored as time_logs.feedback VARCHAR(500)
@@ -12,8 +14,9 @@ const MAX_REASON = 500   // stored as time_logs.feedback VARCHAR(500)
  * Opening one shows its logs, where a mistaken verification can be undone, and the
  * placement can be confirmed as complete. Un-verify reasons are drafts kept separately
  * from the loaded data, like the review queue's feedback.
+ * `request` is set when another tab asked to open a placement: { target: placementId }.
  */
-function ProgressPage({ active }) {
+function ProgressPage({ active, request }) {
     const [placements, setPlacements] = useState([])
     const [loading, setLoading] = useState(true)
     const [loadError, setLoadError] = useState(null)
@@ -24,6 +27,8 @@ function ProgressPage({ active }) {
     const [detailToken, setDetailToken] = useState(0)
     const [reasons, setReasons] = useState({})      // logId -> un-verify reason draft
     const [unverifyingId, setUnverifyingId] = useState(null)
+    const [cancelledId, setCancelledId] = useState(null)   // gets focus back on its "Un-verify…" button
+    const [handledRequest, setHandledRequest] = useState(null)
     const [busy, setBusy] = useState(false)
     const [message, setMessage] = useState(null)    // { kind: 'status' | 'alert', text }
     const [requirements, setRequirements] = useState(null)   // { data } | { error } for the open student
@@ -81,10 +86,17 @@ function ProgressPage({ active }) {
         setDetailError(null)
         setRequirements(null)
         setUnverifyingId(null)
+        setCancelledId(null)
         setOpenId(placementId)
         // Re-opening the same placement ("Reload") doesn't change openId, and React only
         // re-runs an effect when a dependency changes, so bump the token to force the fetch.
         setDetailToken((t) => t + 1)
+    }
+
+    // React's pattern for reacting to a changed prop: adjust state while rendering, once.
+    if (request && request !== handledRequest) {
+        setHandledRequest(request)
+        open(request.target)
     }
 
     async function unverify(log) {
@@ -133,7 +145,7 @@ function ProgressPage({ active }) {
         }
     }
 
-    if (loading) return <p>Loading...</p>
+    if (loading) return <p className="loading" role="status">Loading…</p>
     if (loadError) return <p role="alert">Could not load placements: {loadError}</p>
 
     const opened = placements.find((p) => p.placementId === openId)
@@ -143,13 +155,23 @@ function ProgressPage({ active }) {
         : summary.pendingCount > 0 ? `${summary.pendingCount} log(s) still pending: verify or return them first`
             : !summary.requirementReached ? `${formatMinutes(summary.remainingMinutes)} of verified hours still needed`
                 : ''
+    // The heading appears with the content, so each Open scrolls to a filled panel.
+    const openedHeading = opened && (
+        <h2 ref={reveal} tabIndex={-1} className="reveal-target">
+            {opened.studentName} at {opened.companyName} · {roleText(opened.role)}
+        </h2>
+    )
 
     return (
         <div>
             <h1>Progress</h1>
-            {message && <p role={message.kind}>{message.text}</p>}
+            {message && (
+                <Flash key={message.text} kind={message.kind} takesFocus={message.kind === 'status'}>
+                    {message.text}
+                </Flash>
+            )}
 
-            {placements.length === 0 ? <p>No active placements.</p> : (
+            {placements.length === 0 ? <p className="empty">No active placements.</p> : (
                 // card-list / card-title / card-actions only change the phone layout; actions come last
                 <ul className="card-list">
                     {placements.map((p) => (
@@ -169,10 +191,10 @@ function ProgressPage({ active }) {
 
             {opened && (
                 <section aria-label="Open placement">
-                    <h2>{opened.studentName} at {opened.companyName} · {roleText(opened.role)}</h2>
-                    {detailError ? <p role="alert">Could not load this placement: {detailError}</p>
-                        : !details ? <p>Loading...</p> : (
+                    {detailError ? <>{openedHeading}<p role="alert">Could not load this placement: {detailError}</p></>
+                        : !details ? <p className="loading" role="status">Loading…</p> : (
                         <>
+                            {openedHeading}
                             <ProgressCard summary={summary} completionNote="Ready for you to confirm completion." />
                             <button type="button" data-variant="primary" disabled={!canComplete || busy}
                                     title={completeHint} onClick={() => complete(opened)}>
@@ -187,17 +209,21 @@ function ProgressPage({ active }) {
                                     unverifyingId === log.id ? (
                                         <div>
                                             <label htmlFor={`reason-${log.id}`}>Reason</label>
-                                            <textarea id={`reason-${log.id}`} maxLength={MAX_REASON}
+                                            <textarea id={`reason-${log.id}`} maxLength={MAX_REASON} autoFocus
                                                       value={reasons[log.id] ?? ''}
                                                       onChange={(e) => setReasons((prev) => ({ ...prev, [log.id]: e.target.value }))} />
                                             <button type="button" disabled={busy || !(reasons[log.id] ?? '').trim()}
                                                     onClick={() => unverify(log)}>
                                                 Un-verify
                                             </button>{' '}
-                                            <button type="button" onClick={() => setUnverifyingId(null)}>Cancel</button>
+                                            <button type="button" data-variant="quiet"
+                                                    onClick={() => { setCancelledId(log.id); setUnverifyingId(null) }}>
+                                                Cancel
+                                            </button>
                                         </div>
                                     ) : (
-                                        <button type="button" disabled={busy} onClick={() => setUnverifyingId(log.id)}>
+                                        <button type="button" disabled={busy} autoFocus={cancelledId === log.id}
+                                                onClick={() => { setCancelledId(null); setUnverifyingId(log.id) }}>
                                             Un-verify…
                                         </button>
                                     )
@@ -217,7 +243,7 @@ function RequirementsSummary({ state }) {
         <section aria-label="Requirements">
             <h3>Requirements</h3>
             <p>Requirements don&apos;t block completion. Review them before confirming. (Only requirements you created are counted.)</p>
-            {!state ? <p>Loading...</p>
+            {!state ? <p className="loading" role="status">Loading…</p>
                 : state.error ? <p role="alert">Could not load requirements: {state.error}</p> : (
                     <>
                         <p>{progressText(state.data, false)}</p>

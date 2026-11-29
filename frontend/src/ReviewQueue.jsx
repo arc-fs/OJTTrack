@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { apiFetch, apiJson } from './api.js'
+import Flash from './Flash.jsx'
 import { formatMinutes, toHHmm } from './format.js'
 
 const MAX_FEEDBACK = 500   // time_logs.feedback VARCHAR(500)
@@ -17,6 +18,7 @@ function ReviewQueue({ active }) {
     const [reloadToken, setReloadToken] = useState(0)
     const [drafts, setDrafts] = useState({})        // logId -> feedback text
     const [returningId, setReturningId] = useState(null)
+    const [cancelledId, setCancelledId] = useState(null)   // gets focus back on its "Return…" button
     const [busyId, setBusyId] = useState(null)
     const [message, setMessage] = useState(null)    // { kind: 'status' | 'alert', text }
 
@@ -81,15 +83,19 @@ function ReviewQueue({ active }) {
     const queuedIds = new Set(queue.map((q) => q.log.id))
     const orphanDrafts = Object.entries(drafts).filter(([id, text]) => !queuedIds.has(Number(id)) && text.trim())
 
-    if (loading) return <p>Loading...</p>
+    if (loading) return <p className="loading" role="status">Loading…</p>
     if (loadError) return <p role="alert">Could not load the review queue: {loadError}</p>
 
     return (
         <div>
             <h1>Review queue</h1>
-            {message && <p role={message.kind}>{message.text}</p>}
+            {message && (
+                <Flash key={message.text} kind={message.kind} takesFocus={message.kind === 'status'}>
+                    {message.text}
+                </Flash>
+            )}
 
-            {queue.length === 0 ? <p>Nothing to review.</p> : (
+            {queue.length === 0 ? <p className="empty">Nothing to review.</p> : (
                 // card-list / card-title / card-actions only change the phone layout
                 <ul className="card-list">
                     {queue.map((item) => {
@@ -112,7 +118,8 @@ function ReviewQueue({ active }) {
                                     </button>{' '}
                                     {returningId !== log.id && (
                                         <button type="button" disabled={busyId !== null}
-                                                onClick={() => setReturningId(log.id)}>
+                                                autoFocus={cancelledId === log.id}
+                                                onClick={() => { setCancelledId(null); setReturningId(log.id) }}>
                                             Return…
                                         </button>
                                     )}
@@ -120,7 +127,7 @@ function ReviewQueue({ active }) {
                                     {returningId === log.id && (
                                         <div>
                                             <label htmlFor={`feedback-${log.id}`}>Feedback for the student</label>
-                                            <textarea id={`feedback-${log.id}`} maxLength={MAX_FEEDBACK}
+                                            <textarea id={`feedback-${log.id}`} maxLength={MAX_FEEDBACK} autoFocus
                                                       value={drafts[log.id] ?? ''}
                                                       onChange={(e) => setDraft(log.id, e.target.value)} />
                                             <button type="button"
@@ -128,7 +135,10 @@ function ReviewQueue({ active }) {
                                                     onClick={() => decide(item, 'return')}>
                                                 Return with feedback
                                             </button>{' '}
-                                            <button type="button" onClick={() => setReturningId(null)}>Cancel</button>
+                                            <button type="button" data-variant="quiet"
+                                                    onClick={() => { setCancelledId(log.id); setReturningId(null) }}>
+                                                Cancel
+                                            </button>
                                             <span> (your draft is kept)</span>
                                         </div>
                                     )}
@@ -146,7 +156,7 @@ function ReviewQueue({ active }) {
                         <div key={id}>
                             <p>This log changed or was already reviewed. Your draft is kept below.</p>
                             <textarea readOnly value={text} />
-                            <button type="button" onClick={() => dropDraft(Number(id))}>Dismiss</button>
+                            <button type="button" data-variant="quiet" onClick={() => dropDraft(Number(id))}>Dismiss</button>
                         </div>
                     ))}
                 </section>

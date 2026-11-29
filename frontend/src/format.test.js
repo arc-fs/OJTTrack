@@ -5,6 +5,8 @@ import {
     dateProblem,
     formatMinutes,
     isEditable,
+    hoursLedger,
+    returnedFirst,
     roleText,
     shiftMinutes,
     shiftProblem,
@@ -118,6 +120,17 @@ describe('isEditable', () => {
     })
 })
 
+describe('returnedFirst', () => {
+    it('moves returned logs to the top, keeps the other order and leaves the input alone', () => {
+        const logs = [
+            { id: 1, status: 'PENDING' }, { id: 2, status: 'RETURNED' },
+            { id: 3, status: 'VERIFIED' }, { id: 4, status: 'RETURNED' },
+        ]
+        expect(returnedFirst(logs).map((log) => log.id)).toEqual([2, 4, 1, 3])
+        expect(logs.map((log) => log.id)).toEqual([1, 2, 3, 4])
+    })
+})
+
 describe('changedFields', () => {
     const saved = {
         logDate: '2026-12-10', timeIn: '08:00:00', timeOut: '17:00:00', endsNextDay: false,
@@ -148,5 +161,25 @@ describe('roleText', () => {
     it('says so when an older placement has no role', () => {
         expect(roleText(null)).toBe('Role not recorded')
         expect(roleText(undefined)).toBe('Role not recorded')
+    })
+})
+
+describe('hoursLedger', () => {
+    it('splits the bar into verified and pending, with a tick every 40-hour week', () => {
+        const ledger = hoursLedger({ verifiedMinutes: 120 * 60, pendingMinutes: 16 * 60, requiredMinutes: 480 * 60 })
+        expect(ledger.verifiedPercent).toBe(25)
+        expect(ledger.pendingPercent).toBeCloseTo(3.333, 2)
+        expect(ledger.tickPercent).toBeCloseTo(8.333, 2)   // 40 of 480 hours
+        expect(ledger.label).toBe('120 h of 480 h verified, 16 h pending review')
+    })
+
+    it('never overflows when verified hours pass the requirement', () => {
+        const ledger = hoursLedger({ verifiedMinutes: 500 * 60, pendingMinutes: 8 * 60, requiredMinutes: 480 * 60 })
+        expect(ledger.verifiedPercent).toBe(100)
+        expect(ledger.pendingPercent).toBe(0)
+    })
+
+    it('handles a placement without required hours', () => {
+        expect(hoursLedger({ requiredMinutes: 0 })).toMatchObject({ verifiedPercent: 0, tickPercent: null })
     })
 })
