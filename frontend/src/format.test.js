@@ -6,6 +6,7 @@ import {
     formatMinutes,
     isEditable,
     hoursLedger,
+    returnedFirst,
     roleText,
     shiftMinutes,
     shiftProblem,
@@ -116,6 +117,17 @@ describe('isEditable', () => {
         expect(isEditable({ status: 'VERIFIED' }, active)).toBe(false)
         expect(isEditable({ status: 'RETURNED' }, { status: 'COMPLETED' })).toBe(false)
         expect(isEditable({ status: 'RETURNED' }, { status: 'TERMINATED' })).toBe(false)
+    })
+})
+
+describe('returnedFirst', () => {
+    it('moves returned logs to the top, keeps the other order and leaves the input alone', () => {
+        const logs = [
+            { id: 1, status: 'PENDING' }, { id: 2, status: 'RETURNED' },
+            { id: 3, status: 'VERIFIED' }, { id: 4, status: 'RETURNED' },
+        ]
+        expect(returnedFirst(logs).map((log) => log.id)).toEqual([2, 4, 1, 3])
+        expect(logs.map((log) => log.id)).toEqual([1, 2, 3, 4])
     })
 })
 

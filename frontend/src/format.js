@@ -109,6 +109,11 @@ export function isEditable(log, placement) {
         && placement.status === 'ACTIVE'
 }
 
+/** The student's list order: returned logs first (they need action), otherwise as the server sent them. */
+export function returnedFirst(logs) {
+    return [...logs].sort((a, b) => Number(b.status === 'RETURNED') - Number(a.status === 'RETURNED'))
+}
+
 /**
  * Which fields of the student's draft differ from the saved log (used to show an edit
  * conflict). Times are compared as "HH:mm"; accomplishments ignore surrounding spaces.

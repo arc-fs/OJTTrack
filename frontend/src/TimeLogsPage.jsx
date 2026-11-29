@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { apiFetch } from './api.js'
-import { canLogYet, dateProblem, todayIso } from './format.js'
+import Flash from './Flash.jsx'
+import { canLogYet, dateProblem, returnedFirst, todayIso } from './format.js'
 import ProgressCard from './ProgressCard.jsx'
 import { statusInfo } from './status.js'
 import TimeLogForm from './TimeLogForm.jsx'
@@ -40,6 +42,7 @@ function TimeLogsPage({ active }) {
     const [loadError, setLoadError] = useState(null)
     const [form, setForm] = useState(null)               // null | { mode: 'create' | 'edit', log?, seq }
     const [notice, setNotice] = useState(null)
+    const openerRef = useRef(null)                       // the button that opened the form
 
     useEffect(() => {
         if (!active) return undefined   // hidden tab: refresh when it becomes visible
@@ -61,9 +64,16 @@ function TimeLogsPage({ active }) {
     const selected = data.placements.find((p) => p.id === data.selectedId)
     const isActivePlacement = selected?.status === 'ACTIVE'
 
-    function openForm(mode, log) {
+    function openForm(event, mode, log) {
+        openerRef.current = event.currentTarget
         setNotice(null)
         setForm({ mode, log, seq: Date.now() })
+    }
+
+    function cancelForm() {
+        // flushSync renders now, which re-enables the buttons: a disabled button can't take focus.
+        flushSync(() => setForm(null))
+        openerRef.current?.focus()
     }
 
     function handleSaved(saved) {
@@ -104,11 +114,16 @@ function TimeLogsPage({ active }) {
             <section aria-label="Logs">
             <h2>Logs</h2>
             {!isActivePlacement && <p>Placement ended: logs can&apos;t be changed.</p>}
-            {notice && <p role="status">{notice}</p>}
+            {notice && <Flash kind="status" takesFocus>{notice}</Flash>}
 
-            {isActivePlacement && form === null && (
+            {isActivePlacement && (
                 canLogYet(selected, today)
-                    ? <button type="button" data-variant="primary" onClick={() => openForm('create')}>Add a log</button>
+                    ? (
+                        <button type="button" data-variant="primary" disabled={form !== null}
+                                onClick={(e) => openForm(e, 'create')}>
+                            Add a log
+                        </button>
+                    )
                     : <p>{dateProblem(today, selected, today)}.</p>
             )}
 
@@ -122,16 +137,16 @@ function TimeLogsPage({ active }) {
                     dataVersion={dataVersion}
                     today={today}
                     onSaved={handleSaved}
-                    onCancel={() => setForm(null)}
+                    onCancel={cancelForm}
                     onConflict={reload}
                 />
             )}
 
             <TimeLogTable
-                logs={data.logs}
+                logs={returnedFirst(data.logs)}
                 renderActions={isActivePlacement ? (log) => (
                     (log.status === 'PENDING' || log.status === 'RETURNED') && (
-                        <button type="button" disabled={form !== null} onClick={() => openForm('edit', log)}>
+                        <button type="button" disabled={form !== null} onClick={(e) => openForm(e, 'edit', log)}>
                             {log.status === 'RETURNED' ? 'Fix and resubmit' : 'Edit'}
                         </button>
                     )

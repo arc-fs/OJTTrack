@@ -258,35 +258,81 @@ td p {
   }
 }
 
-/* The scrolling table (TimeLogTable): data-heavy, scrolls inside itself. */
-.table-scroll {
-  max-width: 100%;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  /* Scroll shadow on the right while columns are hidden: the "local" cover
-     moves with the content and hides the "scroll" shadow at the end. */
-  background:
-    linear-gradient(to left, var(--sheet) 30%, transparent) right / 40px 100% no-repeat local,
-    radial-gradient(farthest-side at 100% 50%, rgba(0, 0, 0, 0.22), transparent) right / 14px 100% no-repeat scroll;
-}
-
-/* The first column (Date) stays visible while scrolling sideways. */
-.table-scroll th:first-child,
-.table-scroll td:first-child {
-  position: sticky;
-  left: 0;
-  background: var(--sheet);
-  white-space: nowrap;   /* a date reads badly split over two lines */
-  padding-right: 16px;
-}
-
-.table-scroll td:first-child {
-  box-shadow: 1px 0 0 var(--rule);
-}
-
-.scroll-hint,
 .cell-label {
   display: none;
+}
+
+.nowrap {
+  white-space: nowrap;   /* a date or time range reads badly split over two lines */
+}
+
+/* The time log table (TimeLogTable). It answers to its own width, not the
+   screen's: when the six columns don't fit, each log becomes a card, so no
+   column or button is ever off to the side. */
+.log-table {
+  container-type: inline-size;
+}
+
+.log-accomplishments {
+  width: 30%;
+}
+
+.log-actions > button {
+  white-space: nowrap;
+}
+
+/* Neither the feedback nor the un-verify reason may be squeezed to a word per line. */
+.log-table [role='note'],
+.log-actions textarea {
+  min-width: 11rem;
+}
+
+@container (max-width: 43rem) {
+  .log-table table,
+  .log-table tbody,
+  .log-table tr,
+  .log-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .log-table thead {
+    display: none;
+  }
+
+  .log-table tr {
+    padding: 14px 0;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .log-table tr:last-child {
+    border-bottom: 0;
+  }
+
+  .log-table td {
+    padding: 3px 0;
+    border: 0;
+  }
+
+  .log-table td:first-child {
+    font-size: var(--text-md);
+    font-weight: 650;
+  }
+
+  .log-table .cell-label {
+    display: inline;
+    margin-right: 6px;
+    font-weight: 600;
+    color: var(--pencil);
+  }
+
+  .log-table td.log-actions {
+    margin-top: 8px;
+  }
+
+  .log-table td:empty {
+    display: none;   /* verified logs have no action */
+  }
 }
 
 /* ---- record cards (the card lists): flat, ruled, no shadow ---- */
@@ -665,17 +711,6 @@ details ul {
 
   .card-list > li {
     padding: 14px 16px;
-  }
-
-  /* The scrolling table: a hint, and columns that stay readable. */
-  .scroll-hint {
-    display: block;
-    font-size: var(--text-sm);
-    color: var(--pencil);
-  }
-
-  .table-scroll table {
-    min-width: 40rem;
   }
 
   /* Stacked tables: each row becomes a card. Desktop keeps the native

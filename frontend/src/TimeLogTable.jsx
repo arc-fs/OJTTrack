@@ -1,17 +1,17 @@
 import { formatMinutes, toHHmm } from './format.js'
 import StatusBadge from './StatusBadge.jsx'
-import TableScroll from './TableScroll.jsx'
 
 /**
  * A table of time logs (TimeLogResponse[]). renderActions(log) returns the buttons for
  * a row, so students and coordinators reuse the same table with different actions.
- * Data-heavy (rows are compared across dates), so on phones it scrolls instead of stacking.
+ * Where there isn't room for the columns, each log becomes its own card
+ * (styles/components.css); the .cell-label spans are shown only then.
  */
 function TimeLogTable({ logs, renderActions }) {
     if (logs.length === 0) return <p className="empty">No logs yet.</p>
 
     return (
-        <TableScroll label="Time logs">
+        <div className="log-table">
             <table>
                 <thead>
                     <tr>
@@ -26,13 +26,21 @@ function TimeLogTable({ logs, renderActions }) {
                 <tbody>
                     {logs.map((log) => (
                         <tr key={log.id}>
-                            <td>{log.logDate}</td>
+                            <td className="nowrap">{log.logDate}</td>
                             <td>
-                                {toHHmm(log.timeIn)}–{toHHmm(log.timeOut)}
-                                {log.endsNextDay && ' (+1 day)'}
-                                {log.breakMinutes > 0 && <> · break {log.breakMinutes} min</>}
+                                <span className="cell-label">Time</span>
+                                <span className="nowrap">
+                                    {toHHmm(log.timeIn)}–{toHHmm(log.timeOut)}
+                                    {log.endsNextDay && ' (+1 day)'}
+                                </span>
+                                {log.breakMinutes > 0 && (
+                                    <><br /><span className="nowrap">break {log.breakMinutes} min</span></>
+                                )}
                             </td>
-                            <td>{formatMinutes(log.workedMinutes)}</td>
+                            <td>
+                                <span className="cell-label">Worked</span>
+                                {formatMinutes(log.workedMinutes)}
+                            </td>
                             <td>
                                 <StatusBadge kind="log" status={log.status} />
                                 {log.status === 'VERIFIED' && log.verifiedByName && (
@@ -42,13 +50,16 @@ function TimeLogTable({ logs, renderActions }) {
                                     <p role="note"><strong>Coordinator feedback:</strong> {log.feedback}</p>
                                 )}
                             </td>
-                            <td>{log.accomplishments}</td>
-                            {renderActions && <td>{renderActions(log)}</td>}
+                            <td className="log-accomplishments">
+                                <span className="cell-label">Accomplishments</span>
+                                {log.accomplishments}
+                            </td>
+                            {renderActions && <td className="log-actions">{renderActions(log)}</td>}
                         </tr>
                     ))}
                 </tbody>
             </table>
-        </TableScroll>
+        </div>
     )
 }
 
